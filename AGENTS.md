@@ -20,7 +20,7 @@ gravavel na pedaleira.
 
 ## Comunicacao durante o trabalho (obrigatorio)
 
-Durante o trabalho, **regularmente** (fora do thinking), envie updates curtos
+Durante o trabalho, **regularmente** (fora do thinking), envie updates **CURTOS**
 ao mantenedor cobrindo os quatro pontos:
 
 1. **o que foi feito** ate aquele momento;
@@ -28,9 +28,7 @@ ao mantenedor cobrindo os quatro pontos:
 3. **situacao atual** (o que esta funcionando, o que esta travado/pendente);
 4. **proxima etapa** que pretende tomar.
 
-Nao fique longos periodos em silencio em tarefas longas: atualize antes e
-depois de decisoes importantes, quando o plano mudar, ao encontrar um bloqueio
-e ao concluir cada etapa.
+Nao fique longos periodos em silencio em tarefas longas: atualize sempre que concluir cada etapa, caso julgar necessário e importante para o usuário.
 
 ## Git e GitHub
 
@@ -38,7 +36,7 @@ e ao concluir cada etapa.
   remoto que achar necessario para a tarefa: 'status', 'log', 'diff', branches,
   'fetch', 'remote -v', consulta ao historico/remoto etc. Nao precisa pedir
   permissao para essas consultas/operacoes locais de leitura.
-- **Push: nunca sem perguntar.** Ao concluir cada feature/etapa completa,
+- **Push: nunca sem perguntar.** Ao concluir cada feature/etapa **COMPLETA**,
   relatorie o resultado e **pergunte explicitamente se o mantenedor quer push**;
   so faca push apos resposta afirmativa. Um push feito nao autoriza o proximo.
 - Nunca force-push, reescreva historico publicado nem apague branches remotas
