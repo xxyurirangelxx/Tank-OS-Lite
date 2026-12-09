@@ -22,7 +22,7 @@ TankOS-lite/
   src/startup.S        crt0: entry em 0x02000120, pilhas, .data/.bss, main
   src/app.ld           linker script (mapa XIP/RAM do TankOS-organizado)
   src/ac791n.h         registradores MMIO usados (GPIO A, power)
-  tankos_link.py       cliente host do protocolo (lado computador)
+  tools/tankos_link.py cliente host do protocolo (lado computador)
   .toolchain/        toolchain Pi32v2 local (gitignored)
   build/             objetos gerados (gitignored)
 ```
@@ -115,15 +115,15 @@ byte -> `tankos_proto_feed()` -> resposta -> flush -> uboot no `BOOT`,
 alimenta o watchdog a cada volta e reinicia o parser quando a sessao
 USB muda. `STATUS.uptime_ms` agora vem do TIMER4 (24 MHz) real.
 
-O lado do computador e `tankos_link.py` (raiz, requer pyserial):
+O lado do computador e `tools/tankos_link.py` (requer pyserial):
 
 ```powershell
-python tankos_link.py list
-python tankos_link.py --port COM5 ping
-python tankos_link.py --port COM5 status
-python tankos_link.py --port COM5 echo "ola pedaleira"
-python tankos_link.py --port COM5 boot --yes   # exige --yes de proposito
-python tankos_link.py self-test                # sem hardware
+python tools/tankos_link.py list
+python tools/tankos_link.py --port COM5 ping
+python tools/tankos_link.py --port COM5 status
+python tools/tankos_link.py --port COM5 echo "ola pedaleira"
+python tools/tankos_link.py --port COM5 boot --yes   # exige --yes de proposito
+python tools/tankos_link.py self-test                # sem hardware
 ```
 
 O cliente mantem DTR ativo (como o Tank-OS classico exigia). O

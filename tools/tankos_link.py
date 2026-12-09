@@ -2,12 +2,12 @@
 """Cliente host do protocolo TankOS-lite v1 (USB CDC-ACM) para a Tank Mini.
 
 Uso:
-    python tankos_link.py list
-    python tankos_link.py --port COM5 ping
-    python tankos_link.py --port COM5 status
-    python tankos_link.py --port COM5 echo "ola pedaleira"
-    python tankos_link.py --port COM5 boot --yes     # entra no UBOOT1.00
-    python tankos_link.py self-test                  # sem hardware
+    python tools/tankos_link.py list
+    python tools/tankos_link.py --port COM5 ping
+    python tools/tankos_link.py --port COM5 status
+    python tools/tankos_link.py --port COM5 echo "ola pedaleira"
+    python tools/tankos_link.py --port COM5 boot --yes     # entra no UBOOT1.00
+    python tools/tankos_link.py self-test                  # sem hardware
 
 O protocolo (linhas ASCII, 1 pedido -> 1 resposta) eh o mesmo de
 src/usbproto.h. Requer pyserial. Contra o firmware atual o comando so
