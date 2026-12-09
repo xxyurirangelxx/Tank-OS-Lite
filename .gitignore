@@ -6,3 +6,4 @@ build/
 backups/
 __pycache__/
 references/
+tools/third_party/

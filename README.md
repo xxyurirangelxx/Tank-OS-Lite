@@ -6,8 +6,10 @@ Firmware customizado em C para a pedaleira **M-VAVE Tank Mini**
 **Status: inicio do firmware.** Ha `main` com escape de boot por
 footswitch, protocolo USB CDC-ACM com driver, startup e linker script --
 `python build.py` compila, linka (`build/app.elf`) e extrai a imagem
-crua (`build/app.bin`). Falta o empacotamento JLFS/ENC para a imagem ser
-gravavel; isso continua etapa separada, com backup e aprovacao explicita.
+crua (`build/app.bin`). As tools de empacotamento JLFS/ENC, gravacao e
+restauracao de backup mestre existem em `tools/` (ver secao propria);
+gravar de verdade continua etapa separada, com backup integral e
+aprovacao explicita por operacao.
 
 ```text
 TankOS-lite/
@@ -23,6 +25,12 @@ TankOS-lite/
   src/app.ld           linker script (mapa XIP/RAM do TankOS-organizado)
   src/ac791n.h         registradores MMIO usados (GPIO A, power)
   tools/tankos_link.py cliente host do protocolo (lado computador)
+  tools/make_image.py  empacota build/app.bin em JLFS/ENC (so monta a imagem)
+  tools/flash.py       grava SO a area de app [0x4000,0x95000), com readback
+  tools/backup.py      backup mestre 1 MiB (leitura dupla, so leitura)
+  tools/restore.py     restaura o backup mestre (so a area de app, via flash.py)
+  tools/enter_uboot.py SysEx de fabrica p/ entrar no WL82 UBOOT1.00
+  tools/jlfs/          repack JLFS/ENC (PulseDeck, MIT)
   .toolchain/        toolchain Pi32v2 local (gitignored)
   build/             objetos gerados (gitignored)
 ```
@@ -132,6 +140,42 @@ a especificacao -- valida o host, nao o firmware C; este ultimo foi
 conferido compilando limpo, sem simbolos indefinidos fora do esperado
 e agora linkando num ELF so; so exercitara de verdade depois do
 empacotamento JLFS/ENC e da gravacao autorizada, com backup antes.
+
+## Preparar imagem, gravar e restaurar
+
+Fluxo (nesta ordem; gravar so com a sua aprovacao explicita na operacao):
+
+```powershell
+# 1. backup mestre da unidade: pedaleira em WL82 UBOOT1.00, leitura dupla conferida
+python tools/backup.py --out backups/master.bin
+# 2. build + empacotamento (nao toca no hardware; copia o backup e so troca
+#    o slot app.bin dentro da area de app, com CRCs JLFS recalculados)
+python build.py
+python tools/make_image.py --backup backups/master.bin --out build/flash.bin
+# 3. pedaleira em UBOOT de novo (com TankOS-lite: segurar footswitch ao ligar;
+#    com firmware de fabrica: python tools/enter_uboot.py) e dry-run primeiro
+python tools/flash.py build/flash.bin --backup backups/master.bin --dry-run
+python tools/flash.py build/flash.bin --backup backups/master.bin
+# rollback para o backup mestre (valida sidecar .sha256 + CRCs JLFS antes)
+python tools/restore.py backups/master.bin --yes
+```
+
+Requer um checkout local do `jl-uboot-tool` (nao versionado aqui):
+clone em `tools/third_party/jl-uboot-tool` (gitignored) ou use
+`--jl-tool`/`$JL_UBOOT_TOOL`. O blob do loader so eh aceito com o
+SHA-256 pinado nas tools.
+
+Travas embutidas (portadas do caminho validado no TankOS-organizado):
+
+- **So a area de aplicacao `[0x004000, 0x095000)` eh apagada/escrita.**
+  Bootloader `[0x0,0x4000)`, VM, BTIF, USR e key/MAC nunca sao escritos;
+  o `make_image` prova que fora da area os bytes sao identicos ao backup
+  e o `flash` recusa imagem que mude qualquer regiao protegida.
+- Antes de apagar, as regioes protegidas do chip vivo sao conferidas
+  contra o backup mestre; cada setor gravado tem readback e no fim o
+  `flash` compara os 1 MiB inteiros com o esperado.
+- `backup.py` eh somente leitura (2 leituras iguais + `.sha256` ao lado).
+  Backups sao privados (contem MAC/chave) e ficam em `backups/` (gitignored).
 
 ## Seguranca
 
