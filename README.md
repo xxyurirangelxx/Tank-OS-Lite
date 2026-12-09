@@ -32,8 +32,7 @@ O `build.py` procura o clang nesta ordem:
 1. variavel de ambiente `PI32V2_CLANG` (caminho do clang.exe);
 2. `.toolchain/pi32v2-llvm-23.1.5-5-windows-x64/bin/clang.exe` -- baixe o zip
    do release e extraia aqui;
-3. copia local em `../TANK-OS ANTIGOS/tank-rig/.toolchain/` (se existir);
-4. `clang` no PATH.
+3. `clang` no PATH.
 
 Compila como freestanding, sem libc:
 

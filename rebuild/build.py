@@ -26,14 +26,11 @@ CFLAGS = [
 
 
 def find_clang():
-    """Procura o clang Pi32v2: PI32V2_CLANG, .toolchain/, copia local irma, PATH."""
+    """Procura o clang Pi32v2: PI32V2_CLANG, .toolchain/ (copia local), PATH."""
     candidates = []
     if os.environ.get("PI32V2_CLANG"):
         candidates.append(Path(os.environ["PI32V2_CLANG"]))
     candidates.append(ROOT / ".toolchain" / TC_DIR / "bin" / "clang.exe")
-    candidates.append(
-        ROOT.parent / "TANK-OS ANTIGOS" / "tank-rig" / ".toolchain" / TC_DIR / "bin" / "clang.exe"
-    )
     for c in candidates:
         if c.is_file():
             return c
