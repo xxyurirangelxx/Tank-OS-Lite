@@ -3,10 +3,11 @@
 Firmware customizado em C para a pedaleira **M-VAVE Tank Mini**
 (JieLi AC791N/WL82, nucleo Pi32v2).
 
-**Status: inicio do firmware.** Ha um `main` inicial com o mecanismo de
-escape de boot por footswitch (ver abaixo), mas ainda sem startup/linker e
-sem imagem gravavel -- o build so compila `src/*.c` para objetos (`.o`)
-para provar que a toolchain funciona.
+**Status: inicio do firmware.** Ha `main` com escape de boot por
+footswitch, protocolo USB CDC-ACM com driver, startup e linker script --
+`python build.py` compila, linka (`build/app.elf`) e extrai a imagem
+crua (`build/app.bin`). Falta o empacotamento JLFS/ENC para a imagem ser
+gravavel; isso continua etapa separada, com backup e aprovacao explicita.
 
 ```text
 TankOS-lite/
@@ -18,6 +19,8 @@ TankOS-lite/
   src/usbproto.{c,h}   protocolo de comando USB CDC-ACM v1 (lado firmware)
   src/usb_cdc.{c,h}    driver USB CDC (wrapper sobre o felucca-bsp)
   src/felucca/         driver USB do felucca-bsp vendorizado (MPL-2.0)
+  src/startup.S        crt0: entry em 0x02000120, pilhas, .data/.bss, main
+  src/app.ld           linker script (mapa XIP/RAM do TankOS-organizado)
   src/ac791n.h         registradores MMIO usados (GPIO A, power)
   tankos_link.py       cliente host do protocolo (lado computador)
   .toolchain/        toolchain Pi32v2 local (gitignored)
@@ -27,8 +30,8 @@ TankOS-lite/
 ## Uso
 
 ```powershell
-python build.py check   # versao do clang + compila src/*.c
-python build.py         # compila src/*.c -> build/*.o
+python build.py check   # versao do clang + compila, linka e confere o ELF
+python build.py         # compila src/*.c + src/*.S, linka -> build/app.bin
 python build.py clean   # apaga build/
 ```
 
@@ -78,7 +81,8 @@ Limitacoes honestas desta etapa:
 - Ainda nao ha teste em hardware do escape; pinos, marcador e reset vem
   de medicoes publicadas na propria Tank Mini e do caminho `usb_update_mode`
   do SDK JieLi, conferidos na desmontagem dos objetos gerados.
-- Sem startup/linker/imagem ainda: nada aqui e gravavel na pedaleira.
+- Startup/linker ja existem e geram `app.bin` cru; falta o empacotamento
+  JLFS/ENC para gravar, entao nada aqui e gravavel ainda.
 
 ## Protocolo USB (CDC-ACM)
 
@@ -125,9 +129,9 @@ python tankos_link.py self-test                # sem hardware
 O cliente mantem DTR ativo (como o Tank-OS classico exigia). O
 `self-test` valida o cliente contra um aparelho simulado que espelha
 a especificacao -- valida o host, nao o firmware C; este ultimo foi
-conferido compilando limpo e inspecionando simbolos dos objetos (sem
-simbolos indefinidos fora do esperado), mas so exercitara de verdade
-quando houver startup/linker/imagem para rodar na pedaleira.
+conferido compilando limpo, sem simbolos indefinidos fora do esperado
+e agora linkando num ELF so; so exercitara de verdade depois do
+empacotamento JLFS/ENC e da gravacao autorizada, com backup antes.
 
 ## Seguranca
 
@@ -136,8 +140,6 @@ etapa separada, com backup integral da unidade antes de qualquer escrita.
 
 ## Proximo passo
 
-Escrever o startup (crt0 chamando `main()` mantendo o escape de boot como
-primeira acao) e o linker script para gerar a primeira imagem -- ai sim
-o USB roda em hardware (teste apos backup integral, com aprovacao
-explicita de gravacao). Depois: audio e display. Qualquer gravacao
-continua sendo etapa separada, com backup integral antes.
+Empacotar o `app.bin` cru em JLFS/ENC (padrao das referencias) e so
+entao, com backup integral e aprovacao explicita de gravacao, testar o
+firmware na pedaleira. Depois: audio e display.
