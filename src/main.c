@@ -1,5 +1,6 @@
 #include "footswitch.h"
 #include "uboot.h"
+#include "usbproto.h"
 
 /* TankOS-lite — inicio do firmware.
  *
@@ -20,9 +21,14 @@ int main(void) {
         tankos_enter_uboot();
     }
 
+    tankos_proto_init();
+
     /* Proximos passos (ainda nao implementados): clocks/DMA de audio,
-     * display+LEDs, USB/BLE, DSP. Por ora, boot normal nao faz nada:
-     * o watchdog deixado ligado pela ROM nao eh alimentado aqui. */
+     * display+LEDs, driver USB CDC-ACM, DSP. Por ora, boot normal nao
+     * faz nada: o watchdog deixado ligado pela ROM nao eh alimentado
+     * aqui. Quando o driver CDC existir, o pump sera: byte recebido ->
+     * tankos_proto_feed() -> enviar a resposta -> se
+     * tankos_proto_boot_requested(), tankos_enter_uboot(). */
     for (;;) {
     }
 }
