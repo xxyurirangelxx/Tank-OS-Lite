@@ -20,7 +20,7 @@ gravavel na pedaleira.
 
 ## Comunicacao durante o trabalho (obrigatorio)
 
-Durante o trabalho, **regularmente** (fora do thinking), envie updates **CURTOS**
+Durante o trabalho, **regularmente** (fora do thinking), envie updates **CURTOS**, com quebra de linhas 
 ao mantenedor cobrindo os quatro pontos:
 
 1. **o que foi feito** ate aquele momento;
