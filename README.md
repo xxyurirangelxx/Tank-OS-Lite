@@ -3,15 +3,19 @@
 Firmware customizado em C para a pedaleira **M-VAVE Tank Mini**
 (JieLi AC791N/WL82, nucleo Pi32v2).
 
-**Status: so o ambiente.** Nao ha firmware ainda (sem main/startup/linker) e
-nada aqui gera imagem gravavel na pedaleira -- o build so compila o arquivo
-de probe em `src/` para provar que a toolchain funciona.
+**Status: inicio do firmware.** Ha um `main` inicial com o mecanismo de
+escape de boot por footswitch (ver abaixo), mas ainda sem startup/linker e
+sem imagem gravavel -- o build so compila `src/*.c` para objetos (`.o`)
+para provar que a toolchain funciona.
 
 ```text
 TankOS-lite/
   README.md          este arquivo
   build.py             unico script de build (check / build / clean)
-  src/probe.c          teste de compilacao (nao e firmware)
+  src/main.c           ponto de entrada + escape de boot (item 1)
+  src/footswitch.{c,h} leitura dos footswitches (PA0/PA3/PA10)
+  src/uboot.{c,h}      entrada no UBOOT1.00 da mask ROM
+  src/ac791n.h         registradores MMIO usados (GPIO A, power)
   .toolchain/        toolchain Pi32v2 local (gitignored)
   build/             objetos gerados (gitignored)
 ```
@@ -19,7 +23,7 @@ TankOS-lite/
 ## Uso
 
 ```powershell
-python build.py check   # versao do clang + compila a probe
+python build.py check   # versao do clang + compila src/*.c
 python build.py         # compila src/*.c -> build/*.o
 python build.py clean   # apaga build/
 ```
@@ -39,6 +43,39 @@ Compila como freestanding, sem libc:
 clang --target=pi32v2 -mcpu=r3 -ffreestanding -nostdlib -std=c11 -Wall -Wextra -Werror -c
 ```
 
+## Escape de boot (item 1)
+
+Segurar **qualquer footswitch durante a inicializacao** entra no modo de
+download USB `WL82 UBOOT1.00` (VID `4C4A` PID `8057`) instantaneamente:
+`main()` configura os pinos e le os footswitches como primeira acao,
+antes de display, audio, USB ou qualquer outro periferico. Se qualquer
+um estiver pressionado, `tankos_enter_uboot()` grava o marcador
+`usb_update_mode\0` (16 bytes) na RAM retida em `0x01C7FD80` e pede o
+reset por software (`PWR_CON` `0x00010000` bit 4); a mask ROM reconhece
+o marcador no reset e expoe o disco UBOOT. Nao ha salto direto para a ROM.
+
+| Footswitch | Pino | Nivel ativo |
+|---|---|---|
+| esquerdo | PA10 | baixo (0) |
+| meio | PA0 | baixo (0) |
+| direito | PA3 | baixo (0) |
+
+Detalhes que importam (medidos no hardware): no AC791N, `DIR = 1` e
+**entrada** (o inverso do usual) e os pinos usam pull-up interno.
+Configurar `DIR &= ~mask` colocaria os footswitches como saida em nivel
+baixo e leria todos como pressionados -- loop de UBOOT a cada boot.
+
+Limitacoes honestas desta etapa:
+
+- O escape depende de o firmware conseguir iniciar ate `main()`. E uma
+  rede para erro *logico* depois do inicio do programa, nao para um
+  binario que nem carrega -- um guarda de boots repetidos (3-boot guard)
+  cobrindo esse caso e uma etapa separada e futura.
+- Ainda nao ha teste em hardware do escape; pinos, marcador e reset vem
+  de medicoes publicadas na propria Tank Mini e do caminho `usb_update_mode`
+  do SDK JieLi, conferidos na desmontagem dos objetos gerados.
+- Sem startup/linker/imagem ainda: nada aqui e gravavel na pedaleira.
+
 ## Seguranca
 
 Nenhum script grava nada na pedaleira. Quando a gravacao existir, ela sera uma
@@ -46,5 +83,6 @@ etapa separada, com backup integral da unidade antes de qualquer escrita.
 
 ## Proximo passo
 
-Escrever o firmware de verdade em `src/` (main + startup + linker
-script), quando for comecar.
+Escrever o startup (crt0 chamando `main()` mantendo o escape de boot como
+primeira acao) e o linker script, depois audio/display/USB. Qualquer
+gravacao continua sendo etapa separada, com backup integral antes.

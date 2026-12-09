@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build simples do TankOS-lite (ambiente Pi32v2, sem firmware ainda).
+"""Build simples do TankOS-lite (inicio do firmware Pi32v2).
 
 Uso:
     python build.py           compila src/*.c -> build/*.o
