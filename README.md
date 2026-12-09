@@ -5,14 +5,13 @@ Firmware customizado em C para a pedaleira **M-VAVE Tank Mini**
 
 **Status: so o ambiente.** Nao ha firmware ainda (sem main/startup/linker) e
 nada aqui gera imagem gravavel na pedaleira -- o build so compila o arquivo
-de probe em `rebuild/src/` para provar que a toolchain funciona.
+de probe em `src/` para provar que a toolchain funciona.
 
 ```text
 TankOS-lite/
   README.md          este arquivo
-  rebuild/
-    build.py         unico script de build (check / build / clean)
-    src/probe.c      teste de compilacao (nao e firmware)
+  build.py             unico script de build (check / build / clean)
+  src/probe.c          teste de compilacao (nao e firmware)
   .toolchain/        toolchain Pi32v2 local (gitignored)
   build/             objetos gerados (gitignored)
 ```
@@ -20,9 +19,9 @@ TankOS-lite/
 ## Uso
 
 ```powershell
-python rebuild/build.py check   # versao do clang + compila a probe
-python rebuild/build.py         # compila rebuild/src/*.c -> build/*.o
-python rebuild/build.py clean   # apaga build/
+python build.py check   # versao do clang + compila a probe
+python build.py         # compila src/*.c -> build/*.o
+python build.py clean   # apaga build/
 ```
 
 Requer Python 3 e o clang Pi32v2 (LLVM 23.1.5-5, de
@@ -47,5 +46,5 @@ etapa separada, com backup integral da unidade antes de qualquer escrita.
 
 ## Proximo passo
 
-Escrever o firmware de verdade em `rebuild/src/` (main + startup + linker
+Escrever o firmware de verdade em `src/` (main + startup + linker
 script), quando for comecar.

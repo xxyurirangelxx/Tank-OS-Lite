@@ -2,9 +2,9 @@
 """Build simples do TankOS-lite (ambiente Pi32v2, sem firmware ainda).
 
 Uso:
-    python rebuild/build.py           compila rebuild/src/*.c -> build/*.o
-    python rebuild/build.py check     mostra o clang e compila
-    python rebuild/build.py clean     apaga build/
+    python build.py           compila src/*.c -> build/*.o
+    python build.py check     mostra o clang e compila
+    python build.py clean     apaga build/
 
 So gera objetos (.o): ainda nao ha link, startup ou linker script,
 portanto nada aqui e gravavel na pedaleira.
@@ -15,8 +15,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "rebuild" / "src"
+ROOT = Path(__file__).resolve().parent
+SRC = ROOT / "src"
 BUILD = ROOT / "build"
 TC_DIR = "pi32v2-llvm-23.1.5-5-windows-x64"
 CFLAGS = [
@@ -51,7 +51,7 @@ def build():
         return 1
     sources = sorted(SRC.glob("*.c"))
     if not sources:
-        print("rebuild/src/ esta vazio: nada para compilar.")
+        print("src/ esta vazio: nada para compilar.")
         return 1
     BUILD.mkdir(exist_ok=True)
     for src in sources:
