@@ -1,0 +1,7 @@
+build/
+.toolchain/
+*.o
+*.elf
+*.bin
+backups/
+__pycache__/
