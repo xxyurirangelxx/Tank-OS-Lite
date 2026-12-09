@@ -70,7 +70,6 @@ def main():
     parser.add_argument("--dry-run", action="store_true",
                         help="le e verifica o chip, nao escreve nada")
     parser.add_argument("--disk")
-    parser.add_argument("--jl-tool", type=Path)
     parser.add_argument("--no-restart", action="store_true")
     args = parser.parse_args()
 
@@ -84,8 +83,6 @@ def main():
            "--backup", str(args.backup), "--backup-sha256", digest]
     if args.disk:
         cmd += ["--disk", args.disk]
-    if args.jl_tool:
-        cmd += ["--jl-tool", str(args.jl_tool)]
     if args.no_restart:
         cmd += ["--no-restart"]
     if args.dry_run:

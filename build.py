@@ -8,9 +8,9 @@ Uso:
     python build.py check     mostra o clang e compila+linka
     python build.py clean     apaga build/
 
-O app.bin gerado eh a imagem linkada crua: ainda NAO eh gravavel na
-pedaleira (falta o empacotamento JLFS/ENC e a gravacao continua sendo
-etapa separada, com backup integral e aprovacao explicita).
+O app.bin gerado eh a imagem linkada crua: para gravar, use
+tools/make_image.py com o backup da unidade. A gravacao continua sendo
+etapa separada, com aprovacao explicita.
 """
 import os
 import shutil
@@ -84,7 +84,7 @@ def build():
               str(elf), str(appbin)])
     if rc != 0:
         return rc
-    print("ok ->", appbin, "(%d bytes, imagem crua; NAO gravavel ainda)" % appbin.stat().st_size)
+    print("ok ->", appbin, "(%d bytes; use tools/make_image.py para empacotar)" % appbin.stat().st_size)
     return 0
 
 

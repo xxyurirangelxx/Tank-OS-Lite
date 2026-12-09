@@ -1,15 +1,11 @@
 """Write a full Tank Mini image to the application area only.
 
-This is the same procedure validated on this unit: the pedal must be in the
-ROM bootloader ("WL82 UBOOT1.00"), only [0x4000, 0x95000) is erased, every
-written sector is read back and the whole 1 MiB is compared at the end.
+Copiado de TankOS-organizado/firmware-tank-mini/tools/flash.py (caminho validado
+nesta unidade). Ajustes locais: caminho do jl-uboot-tool vendido, backup por
+argumento e estabilizacao/retry do USB apos carregar o loader na RAM.
 
-Safety rules enforced here:
-  * the disk must identify as WL82 UBOOT1.00;
-  * chip key and JEDEC must match the verified unit;
-  * bootloader, VM/BTIF, USR and key/MAC are verified against the backup
-    before anything is erased;
-  * sectors that already hold the expected bytes are skipped.
+O pedal deve estar no ROM bootloader ("WL82 UBOOT1.00"). So [0x4000, 0x95000)
+eh apagado; cada setor gravado tem readback e o 1 MiB inteiro eh comparado no fim.
 """
 
 import argparse
@@ -17,26 +13,14 @@ import binascii
 import hashlib
 import re
 import sys
+import time
 from pathlib import Path
 from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[1]
+JL_TOOL = ROOT / "tools" / "third_party" / "jl-uboot-tool"
+LOADER = JL_TOOL / "data" / "loaderblobs" / "usb" / "wl82loader.bin"
 LOADER_SHA256 = "d41da6126760c9d66660bcc0cac8d27d221806c5e369a8036921efe68dca5376"
-
-
-def jl_tool_dir(arg):
-    """jl-uboot-tool checkout: --jl-tool, $JL_UBOOT_TOOL ou tools/third_party/."""
-    import os
-    if arg:
-        return Path(arg)
-    env = os.environ.get("JL_UBOOT_TOOL")
-    if env:
-        return Path(env)
-    return ROOT / "tools" / "third_party" / "jl-uboot-tool"
-
-
-def loader_path(jl_tool):
-    return jl_tool / "data" / "loaderblobs" / "usb" / "wl82loader.bin"
 DISK_RE = re.compile(
     r"\\\\\?\\USBSTOR#Disk&Ven_WL82&Prod_UBOOT1\.00&Rev_1\.00#[^#]+"
     + re.escape(r"#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}"), re.IGNORECASE)
@@ -49,17 +33,13 @@ CHIP_KEY = 0x980F
 JEDEC = 0xEB6014
 
 
-def install_modules(jl_tool):
-    loader = loader_path(jl_tool)
-    if not loader.exists():
-        raise SystemExit(
-            f"loader blob missing: {loader}\n"
-            "It is not versioned (no explicit licence). Clone kagaimiq/jl-uboot-tool "
-            "into tools/third_party/jl-uboot-tool, or point --jl-tool/$JL_UBOOT_TOOL at one.")
+def install_modules():
+    if not LOADER.exists():
+        raise SystemExit(f"loader local ausente: {LOADER}")
     crc = ModuleType("jltech.crc")
     crc.jl_crc16 = lambda data, seed=0: binascii.crc_hqx(data, seed)
     sys.modules[crc.__name__] = crc
-    sys.path.insert(0, str(jl_tool))
+    sys.path.insert(0, str(JL_TOOL))
     from jltech.uboot import JL_LoaderV2, JL_MSCDevice, JL_UBOOT
     from scsiio import SCSIDev
     from scsiio.common import SCSIException
@@ -79,26 +59,54 @@ def find_disk():
     return found[0]
 
 
-def read_flash(loader, block):
+def read_block(loader, address, count, reopen, retries=8):
+    """Uma leitura; se o USB falhar, reabre e repete antes de desistir."""
+    for attempt in range(retries):
+        try:
+            data = loader.flash_read(address, count)
+            if len(data) != count:
+                raise IOError(f"short read at {address:#08x}")
+            return data, loader
+        except Exception as exc:
+            if attempt + 1 == retries:
+                raise
+            print(f"  retry {attempt + 1} at {address:#08x}: {exc}", flush=True)
+            time.sleep(0.5)
+            loader = reopen()
+    raise AssertionError("unreachable")
+
+
+def read_flash(loader, block, reopen):
     image = bytearray()
     for address in range(0, FLASH_SIZE, block):
         count = min(block, FLASH_SIZE - address)
-        data = loader.flash_read(address, count)
-        if len(data) != count:
-            raise IOError(f"short flash read at {address:#08x}")
+        data, loader = read_block(loader, address, count, reopen)
         image.extend(data)
-    return bytes(image)
+    return bytes(image), loader
 
 
-def read_range(loader, start, end, block):
+def read_range(loader, start, end, block, reopen):
     data = bytearray()
     for address in range(start, end, block):
         count = min(block, end - address)
-        chunk = loader.flash_read(address, count)
-        if len(chunk) != count:
-            raise IOError(f"short read at {address:#08x}")
+        chunk, loader = read_block(loader, address, count, reopen)
         data.extend(chunk)
-    return bytes(data)
+    return bytes(data), loader
+
+
+def write_block(loader, address, data, reopen, retries=8):
+    """Mesma escrita, repetida se o USB falhar; o setor ja foi apagado."""
+    for attempt in range(retries):
+        try:
+            loader.flash_write(address, data)
+            return loader
+        except Exception as exc:
+            if attempt + 1 == retries:
+                raise
+            print(f"  write retry {attempt + 1} at {address:#08x}: {exc}", flush=True)
+            time.sleep(0.5)
+            loader = reopen()
+    raise AssertionError("unreachable")
 
 
 def compare(left, right, label):
@@ -112,12 +120,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("image", type=Path, help="full 1 MiB image from make_image.py")
     parser.add_argument("--backup", type=Path, required=True,
-                        help="backup mestre verificado da unidade; as regioes "
-                             "protegidas do chip sao conferidas contra ele")
+                        help="backup mestre verificado da unidade")
     parser.add_argument("--backup-sha256",
                         help="opcional: exige este SHA-256 para o arquivo de backup")
-    parser.add_argument("--jl-tool", type=Path,
-                        help="checkout do jl-uboot-tool (padrao: $JL_UBOOT_TOOL ou tools/third_party/jl-uboot-tool)")
     parser.add_argument("--disk")
     parser.add_argument("--save-backup", type=Path)
     parser.add_argument("--no-restart", action="store_true")
@@ -132,8 +137,8 @@ def main():
         raise SystemExit("reference backup hash mismatch")
     # Only the app area is ever written, so the image's own content outside it
     # is just carried along. What matters is that the regions that must never
-    # change are the verified ones. USR [0xBF000,0xFF000) is dynamic state of
-    # the running firmware and is neither written nor required to match.
+    # change are the verified ones. USR [0xBF000,0xFF000) is dynamic state and
+    # is neither written nor required to match.
     for start, end, label in ((0x0000, APP_START, "bootloader"),
                               (APP_END, 0x0BE000, "VM"),
                               (0x0BE000, 0x0BF000, "BTIF"),
@@ -141,8 +146,8 @@ def main():
         if image[start:end] != backup[start:end]:
             raise SystemExit(f"the image changes the protected {label} region")
 
-    JL_LoaderV2, JL_MSCDevice, JL_UBOOT, SCSIDev, SCSIException = install_modules(jl_tool_dir(args.jl_tool))
-    binary = loader_path(jl_tool_dir(args.jl_tool)).read_bytes()
+    JL_LoaderV2, JL_MSCDevice, JL_UBOOT, SCSIDev, SCSIException = install_modules()
+    binary = LOADER.read_bytes()
     if hashlib.sha256(binary).hexdigest() != LOADER_SHA256:
         raise SystemExit("WL82 loader hash mismatch")
 
@@ -158,17 +163,30 @@ def main():
         for offset in range(0, len(binary), BLOCK):
             rom.mem_write(0x01C02000 + offset, binary[offset:offset + BLOCK])
         rom.mem_jump(0x01C02000, 1)
+        time.sleep(0.5)  # estabilizacao do loader apos o jump
         loader = JL_LoaderV2(scsi)
         if loader.chip_key() != CHIP_KEY or loader.online_device()["id"] != JEDEC:
             raise SystemExit("hardware identity differs from the verified Tank Mini")
-        block = min(BLOCK, loader.usb_buffer_size())
-        if block <= 0:
+        usb_block = loader.usb_buffer_size()
+        if usb_block <= 0:
             raise SystemExit("loader reported an empty USB buffer")
+        # Menos transferencias USB: leitura no buffer nativo do loader,
+        # escrita limitada ao tamanho do setor que foi apagado.
+        read_bs = min(usb_block, 32768)
+        write_bs = min(usb_block, SECTOR)
 
-        current = read_flash(loader, block)
-        compare(read_flash(loader, block), current, "two live flash reads differed")
-        # The unit must be in a state this tool understands before it writes.
-        # USR is excluded: the stock firmware changes it on its own.
+        def reopen():
+            nonlocal scsi
+            try:
+                scsi.close()
+            except Exception:
+                pass
+            scsi = SCSIDev(disk)
+            return JL_LoaderV2(scsi)
+
+        current, loader = read_flash(loader, read_bs, reopen)
+        again, loader = read_flash(loader, read_bs, reopen)
+        compare(again, current, "two live flash reads differed")
         for start, end, label in ((0x0000, APP_START, "bootloader"),
                                   (APP_END, 0x0BE000, "VM"),
                                   (0x0BE000, 0x0BF000, "BTIF"),
@@ -180,9 +198,6 @@ def main():
             print(f"backup saved to {args.save_backup}", flush=True)
 
         expected = current[:APP_START] + image[APP_START:APP_END] + current[APP_END:]
-
-        # Prove the write set is inside the application area before any erase.
-        # This is a precondition over the whole plan, not a per-sector check.
         plan = [address for address in range(APP_START, APP_END, SECTOR)
                 if current[address:address + SECTOR] != expected[address:address + SECTOR]]
         for address in plan:
@@ -198,17 +213,19 @@ def main():
                 written += 1
                 continue
             loader.flash_erase_sector(address)
-            for offset in range(0, SECTOR, block):
-                loader.flash_write(address + offset, expected[address + offset:address + offset + block])
-            compare(read_range(loader, address, end, block), expected[address:end],
-                    f"sector readback failed at {address:#x}")
+            for offset in range(0, SECTOR, write_bs):
+                loader = write_block(loader, address + offset,
+                                     expected[address + offset:address + offset + write_bs], reopen)
+            sector, loader = read_range(loader, address, end, read_bs, reopen)
+            compare(sector, expected[address:end], f"sector readback failed at {address:#x}")
             written += 1
             print(f"sector {address:#08x} written and verified", flush=True)
 
         if args.dry_run:
             print(f"dry run: {written} sectors would be written; flash untouched")
             return
-        compare(read_flash(loader, block), expected, "final flash comparison failed")
+        final, loader = read_flash(loader, read_bs, reopen)
+        compare(final, expected, "final flash comparison failed")
         print(f"write verified: {written} sectors, full 1 MiB matches", flush=True)
         if not args.no_restart:
             try:

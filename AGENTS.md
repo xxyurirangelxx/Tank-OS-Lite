@@ -1,54 +1,48 @@
-# AGENTS.md — instrucoes para agentes neste repositorio
+# AGENTS.md — instruções para agentes neste repositório
 
 ## Projeto
 
-Firmware customizado em **C** para a pedaleira **M-VAVE Tank Mini**
-(JieLi AC791N/WL82, nucleo **Pi32v2**).
+Firmware customizado em C para a pedaleira **M-VAVE Tank Mini** (JieLi
+AC791N/WL82, núcleo Pi32v2). Estado atual: firmware inicial, build e imagem
+prontos. Nada aqui grava na pedaleira por iniciativa própria; nada foi testado
+no hardware ainda.
 
-**Status atual: somente o ambiente de build.** Nao ha firmware ainda
-('src/probe.c' e apenas um teste de compilacao) e nada aqui gera uma imagem
-gravavel na pedaleira.
+- `python build.py` compila e gera `build/app.bin`.
+- `python build.py check` mostra o compilador e confere o ELF.
+- `python build.py clean` apaga `build/`.
+- `src/` contém o firmware; `tools/` contém backup, empacotamento da imagem,
+  gravação, restauração e cliente USB.
+- Dependências de terceiros ficam dentro do projeto: `tools/third_party/` e
+  `tools/jlfs/`. O compilador fica em `.toolchain/` (local).
+- `build/`, `.toolchain/`, `backups/` e artefatos são locais e não versionados.
 
-- Build simples, um script so: 'python build.py' (compila 'src/*.c' -> 'build/*.o'),
-  'python build.py check' (diagnostico + compila), 'python build.py clean' (apaga 'build/').
-- Toolchain LLVM Pi32v2 23.1.5-5 fica em '.toolchain/' (local, gitignored):
-  'clang --target=pi32v2 -mcpu=r3 -ffreestanding -nostdlib -std=c11 -Wall -Wextra -Werror'.
-  O 'build.py' tambem aceita a variavel 'PI32V2_CLANG'.
-- Estrutura: 'build.py' e 'src/' na raiz; 'build/' e saida gerada (gitignored);
-  '.toolchain/' e local (gitignored). Manter isso simples: sem CMake/Ninja ou
-  ferramentas extras salvo necessidade justificada e avisada ao mantenedor.
+## Comunicação durante o trabalho (obrigatório)
 
-## Comunicacao durante o trabalho (obrigatorio)
+Durante o trabalho, envie atualizações **curtas** ao mantenedor cobrindo:
 
-Durante o trabalho, **regularmente** (fora do thinking), envie updates **CURTOS**, com quebra de linhas 
-ao mantenedor cobrindo os quatro pontos:
+1. o que foi feito até aquele momento;
+2. o motivo da decisão ou do problema encontrado;
+3. situação atual (o que funciona, o que está pendente);
+4. próxima etapa pretendida.
 
-1. **o que foi feito** ate aquele momento;
-2. **o motivo** (a decisao / o problema que motivou aquilo);
-3. **situacao atual** (o que esta funcionando, o que esta travado/pendente);
-4. **proxima etapa** que pretende tomar.
-
-Nao fique longos periodos em silencio em tarefas longas: atualize sempre que concluir cada etapa, caso julgar necessário e importante para o usuário.
+Não fique longos períodos em silêncio em tarefas longas.
 
 ## Git e GitHub
 
-- Este repositorio e **publico no GitHub**. Use livremente tudo do git/git
-  remoto que achar necessario para a tarefa: 'status', 'log', 'diff', branches,
-  'fetch', 'remote -v', consulta ao historico/remoto etc. Nao precisa pedir
-  permissao para essas consultas/operacoes locais de leitura.
-- **Push: nunca sem perguntar.** Ao concluir cada feature/etapa **COMPLETA**,
-  relatorie o resultado e **pergunte explicitamente se o mantenedor quer push**;
-  so faca push apos resposta afirmativa. Um push feito nao autoriza o proximo.
-- Nunca force-push, reescreva historico publicado nem apague branches remotas
-  sem aprovacao explicita para aquela operacao.
-- Nunca versione '.toolchain/', 'build/', artefatos ('.o'/'.elf'/'.bin'),
-  dumps/backups da unidade ou qualquer dado privado dela.
+- Este repositório é público no GitHub. Consultas locais ao git/remoto são
+  livres (`status`, `log`, `diff`, `fetch`, `remote -v`, histórico etc.).
+- **Push: nunca sem perguntar.** Ao concluir cada etapa completa, relate o
+  resultado e pergunte explicitamente se o mantenedor quer push. Um push
+  autorizado não autoriza o próximo.
+- Nunca force-push, reescreva histórico publicado nem apague branches remotas
+  sem aprovação explícita para aquela operação.
 
-## Seguranca (hardware)
+## Segurança (hardware)
 
-- Nenhum agente grava nada na pedaleira sem aprovacao explicita do mantenedor
-  para aquela operacao especifica.
-- Uma futura etapa de gravacao exige backup integral da unidade antes de
-  qualquer escrita; escrita restrita a regiao de aplicacao da flash
-  ('[0x004000, 0x095000)'), preservando bootloader, VM, BTIF, USR e a area de
-  chave/MAC. Se algo divergir do esperado, parar e reportar em vez de insistir.
+- Nenhum agente grava nada na pedaleira sem aprovação explícita do mantenedor
+  para aquela operação específica.
+- Toda gravação exige backup integral da unidade antes de qualquer escrita.
+- A escrita fica restrita à área de aplicação da flash; bootloader, VM, BTIF,
+  USR e área de chave/MAC são preservados.
+- Se algo divergir do esperado, parar e reportar em vez de insistir.
+- Backups contêm dados privados da unidade e nunca são versionados.

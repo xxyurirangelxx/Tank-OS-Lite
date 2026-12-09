@@ -1,10 +1,12 @@
 """Back up the Tank Mini flash. Read-only: this tool never erases or writes.
 
-The pedal must be in the ROM bootloader ("WL82 UBOOT1.00"); use
-tools/enter_uboot.py first. Two full reads are compared before anything is
-saved, so a flaky USB link cannot produce a silent bad backup.
+Copiado de TankOS-organizado/firmware-tank-mini/tools/backup.py (caminho
+validado nesta unidade). Ajustes locais: caminho do jl-uboot-tool vendido,
+estabilizacao/retry do USB apos carregar o loader na RAM.
 
-    python tools/backup.py --out backups/backup-YYYYMMDD.bin
+O pedal deve estar no ROM bootloader ("WL82 UBOOT1.00"); use
+tools/enter_uboot.py primeiro. Duas leituras completas sao comparadas antes
+de salvar.
 """
 
 import argparse
@@ -14,42 +16,25 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+JL_TOOL = ROOT / "tools" / "third_party" / "jl-uboot-tool"
+LOADER = JL_TOOL / "data" / "loaderblobs" / "usb" / "wl82loader.bin"
 LOADER_SHA256 = "d41da6126760c9d66660bcc0cac8d27d221806c5e369a8036921efe68dca5376"
-
-
-def jl_tool_dir(arg):
-    """jl-uboot-tool checkout: --jl-tool, $JL_UBOOT_TOOL ou tools/third_party/."""
-    import os
-    if arg:
-        return Path(arg)
-    env = os.environ.get("JL_UBOOT_TOOL")
-    if env:
-        return Path(env)
-    return ROOT / "tools" / "third_party" / "jl-uboot-tool"
-
-
-def loader_path(jl_tool):
-    return jl_tool / "data" / "loaderblobs" / "usb" / "wl82loader.bin"
 FLASH_SIZE = 1 << 20
 BLOCK = 512
 CHIP_KEY = 0x980F
 JEDEC = 0xEB6014
 
 
-def install_modules(jl_tool):
-    loader = loader_path(jl_tool)
-    if not loader.exists():
-        raise SystemExit(
-            f"loader blob missing: {loader}\n"
-            "It is not versioned (no explicit licence). Clone kagaimiq/jl-uboot-tool "
-            "into tools/third_party/jl-uboot-tool, or point --jl-tool/$JL_UBOOT_TOOL at one.")
+def install_modules():
+    if not LOADER.exists():
+        raise SystemExit(f"loader local ausente: {LOADER}")
     import binascii
     from types import ModuleType
 
     crc = ModuleType("jltech.crc")
     crc.jl_crc16 = lambda data, seed=0: binascii.crc_hqx(data, seed)
     sys.modules[crc.__name__] = crc
-    sys.path.insert(0, str(jl_tool))
+    sys.path.insert(0, str(JL_TOOL))
     from jltech.uboot import JL_LoaderV2, JL_MSCDevice, JL_UBOOT
     from scsiio import SCSIDev
     return JL_LoaderV2, JL_MSCDevice, JL_UBOOT, SCSIDev
@@ -74,22 +59,27 @@ def find_disk():
     return found[0]
 
 
-def read_flash(loader, block, reopen, progress=True, retries=8):
+def read_block(loader, address, count, reopen, retries=8):
+    for attempt in range(retries):
+        try:
+            data = loader.flash_read(address, count)
+            if len(data) != count:
+                raise IOError(f"short read at {address:#08x}")
+            return data, loader
+        except Exception as exc:
+            if attempt + 1 == retries:
+                raise
+            print(f"  retry {attempt + 1} at {address:#08x}: {exc}", flush=True)
+            time.sleep(0.5)
+            loader = reopen()
+    raise AssertionError("unreachable")
+
+
+def read_flash(loader, block, reopen, progress=True):
     image = bytearray()
     for address in range(0, FLASH_SIZE, block):
         count = min(block, FLASH_SIZE - address)
-        for attempt in range(retries):
-            try:
-                data = loader.flash_read(address, count)
-                break
-            except Exception as exc:  # link USB caiu no meio; reabre e retoma
-                print(f"  retry {attempt + 1} at {address:#08x}: {exc}", flush=True)
-                time.sleep(0.5)
-                loader = reopen()
-        else:
-            raise SystemExit(f"USB read failed at {address:#08x} after {retries} retries")
-        if len(data) != count:
-            raise IOError(f"short flash read at {address:#08x}")
+        data, loader = read_block(loader, address, count, reopen)
         image.extend(data)
         if progress and (address // block) % 256 == 0:
             print(f"  read {address:#07x}/{FLASH_SIZE:#07x}", flush=True)
@@ -100,16 +90,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--disk")
-    parser.add_argument("--jl-tool", type=Path,
-                        help="checkout do jl-uboot-tool (padrao: $JL_UBOOT_TOOL ou tools/third_party/jl-uboot-tool)")
     parser.add_argument("--single-read", action="store_true",
                         help="skip the second read and its comparison (not recommended)")
     args = parser.parse_args()
     if args.out.exists():
         raise SystemExit(f"{args.out} already exists; pick another name")
 
-    JL_LoaderV2, JL_MSCDevice, JL_UBOOT, SCSIDev = install_modules(jl_tool_dir(args.jl_tool))
-    binary = loader_path(jl_tool_dir(args.jl_tool)).read_bytes()
+    JL_LoaderV2, JL_MSCDevice, JL_UBOOT, SCSIDev = install_modules()
+    binary = LOADER.read_bytes()
     if hashlib.sha256(binary).hexdigest() != LOADER_SHA256:
         raise SystemExit("WL82 loader hash mismatch")
 
@@ -125,30 +113,28 @@ def main():
         for offset in range(0, len(binary), BLOCK):
             rom.mem_write(0x01C02000 + offset, binary[offset:offset + BLOCK])
         rom.mem_jump(0x01C02000, 1)
-
+        time.sleep(0.5)  # estabilizacao do loader apos o jump
         loader = JL_LoaderV2(scsi)
         key = loader.chip_key()
         jedec = loader.online_device()["id"]
         if key != CHIP_KEY or jedec != JEDEC:
             raise SystemExit(f"hardware identity differs from the verified unit "
                              f"(key={key:#06x} jedec={jedec:#08x})")
-        block = min(BLOCK, loader.usb_buffer_size())
+        block = min(loader.usb_buffer_size(), 32768)
         if block <= 0:
             raise SystemExit("loader reported an empty USB buffer")
 
-        print(f"disk {disk}", flush=True)
-        print(f"chip key {key:#06x}, JEDEC {jedec:#08x}, {FLASH_SIZE // 1024} KiB", flush=True)
-
         def reopen():
-            nonlocal scsi, loader
+            nonlocal scsi
             try:
                 scsi.close()
             except Exception:
                 pass
             scsi = SCSIDev(disk)
-            loader = JL_LoaderV2(scsi)
-            return loader
+            return JL_LoaderV2(scsi)
 
+        print(f"disk {disk}", flush=True)
+        print(f"chip key {key:#06x}, JEDEC {jedec:#08x}, {FLASH_SIZE // 1024} KiB", flush=True)
         print("read 1", flush=True)
         first, loader = read_flash(loader, block, reopen)
         if args.single_read:
@@ -175,7 +161,6 @@ def main():
     print(f"sha256 {digest}")
     if image[:0x4000] == bytes(0x4000):
         print("warning: the bootloader region is all zeros", flush=True)
-    print("guarde este backup mestre em lugar privado: ele contem MAC/chave da unidade")
 
 
 if __name__ == "__main__":

@@ -13,8 +13,7 @@
  * checagem deve continuar sendo a primeira acao apos a pilha estar
  * pronta — ler registrador nao depende de .data/.bss.
  *
- * Ambiente atual: build gera apenas objetos (.o), ainda sem
- * startup/linker/imagem gravavel. Ver README.md. */
+ * O build gera a imagem linkada; ver README.md. */
 
 int main(void) {
     tankos_footswitch_early_init();
