@@ -1,6 +1,7 @@
 #include "footswitch.h"
 #include "uboot.h"
 #include "usbproto.h"
+#include "usb_cdc.h"
 
 /* TankOS-lite — inicio do firmware.
  *
@@ -22,13 +23,37 @@ int main(void) {
     }
 
     tankos_proto_init();
+    tankos_usb_init();
 
-    /* Proximos passos (ainda nao implementados): clocks/DMA de audio,
-     * display+LEDs, driver USB CDC-ACM, DSP. Por ora, boot normal nao
-     * faz nada: o watchdog deixado ligado pela ROM nao eh alimentado
-     * aqui. Quando o driver CDC existir, o pump sera: byte recebido ->
-     * tankos_proto_feed() -> enviar a resposta -> se
-     * tankos_proto_boot_requested(), tankos_enter_uboot(). */
-    for (;;) {
+    /* Pump USB CDC <-> protocolo: byte do host -> tankos_proto_feed()
+     * -> resposta ao host. BOOT so entra no uboot depois que a
+     * resposta "BOOT ok" sai do ring (flush), e o SysEx de uboot de
+     * fabrica tambem cai aqui. Nada disso roda se o escape por
+     * footswitch disparou acima — ele continua sendo a 1a saida. */
+    {
+        char resp[TANKOS_PROTO_MAX_RESP + 1u];
+        for (;;) {
+            uint8_t byte;
+            tankos_usb_service();
+            if (tankos_usb_uboot_requested()) {
+                tankos_usb_detach();
+                tankos_enter_uboot();
+            }
+            if (tankos_usb_session_changed()) {
+                tankos_proto_init();
+            }
+            while (tankos_usb_getc(&byte)) {
+                size_t n = tankos_proto_feed(byte, resp, sizeof(resp));
+                if (n > 0) {
+                    tankos_usb_write_frame((const uint8_t *)resp, n);
+                    tankos_usb_putc((uint8_t)'\n');
+                }
+                if (tankos_proto_boot_requested()) {
+                    tankos_usb_flush();
+                    tankos_usb_detach();
+                    tankos_enter_uboot();
+                }
+            }
+        }
     }
 }

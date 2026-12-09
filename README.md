@@ -16,6 +16,8 @@ TankOS-lite/
   src/footswitch.{c,h} leitura dos footswitches (PA0/PA3/PA10)
   src/uboot.{c,h}      entrada no UBOOT1.00 da mask ROM
   src/usbproto.{c,h}   protocolo de comando USB CDC-ACM v1 (lado firmware)
+  src/usb_cdc.{c,h}    driver USB CDC (wrapper sobre o felucca-bsp)
+  src/felucca/         driver USB do felucca-bsp vendorizado (MPL-2.0)
   src/ac791n.h         registradores MMIO usados (GPIO A, power)
   tankos_link.py       cliente host do protocolo (lado computador)
   .toolchain/        toolchain Pi32v2 local (gitignored)
@@ -97,12 +99,17 @@ maxima de 96 bytes nao terminada em erro `ERR line_too_long`.
 | `BOOT` | `BOOT ok` (e pede entrada no UBOOT1.00, apos enviar a resposta) |
 | desconhecido / argumento indevido | `ERR unknown_command` / `ERR bad_args` |
 
-O lado do firmware (`src/usbproto.{c,h}`) e independente do transporte:
-o driver CDC-ACM ainda nao existe, entao o nucleo nao recebe bytes de
-lugar nenhum. Quando o driver existir, o pump em `main()` sera:
-byte -> `tankos_proto_feed()` -> enviar a resposta -> se
-`tankos_proto_boot_requested()`, entrar no uboot. `STATUS.uptime_ms`
-vem de um gancho fraco (0 ate o timer existir).
+O lado do firmware tem duas pecas: o nucleo do protocolo
+(`src/usbproto.{c,h}`, independente de transporte) e o driver USB
+(`src/usb_cdc.{c,h}` + copia vendorizada do driver do **felucca-bsp**,
+MPL-2.0, em `src/felucca/` -- o mesmo caminho que o Tank-OS antigo ja
+validou enumerando CDC na Mini). O device se apresenta como VID
+`0x3654` PID `0x0002` ("TankOS-lite" / "Tank Mini"), expoe tambem a
+interface USB-MIDI de fabrica (o SysEx de uboot continua funcionando
+como saida extra) e e todo polling: `main()` roda o pump
+byte -> `tankos_proto_feed()` -> resposta -> flush -> uboot no `BOOT`,
+alimenta o watchdog a cada volta e reinicia o parser quando a sessao
+USB muda. `STATUS.uptime_ms` agora vem do TIMER4 (24 MHz) real.
 
 O lado do computador e `tankos_link.py` (raiz, requer pyserial):
 
@@ -118,9 +125,9 @@ python tankos_link.py self-test                # sem hardware
 O cliente mantem DTR ativo (como o Tank-OS classico exigia). O
 `self-test` valida o cliente contra um aparelho simulado que espelha
 a especificacao -- valida o host, nao o firmware C; este ultimo foi
-conferido compilando limpo e inspecionando simbolos/desmontagem do
-objeto (sem referencias a libc), mas so exercitara de verdade com o
-driver CDC + hardware.
+conferido compilando limpo e inspecionando simbolos dos objetos (sem
+simbolos indefinidos fora do esperado), mas so exercitara de verdade
+quando houver startup/linker/imagem para rodar na pedaleira.
 
 ## Seguranca
 
@@ -130,6 +137,7 @@ etapa separada, com backup integral da unidade antes de qualquer escrita.
 ## Proximo passo
 
 Escrever o startup (crt0 chamando `main()` mantendo o escape de boot como
-primeira acao) e o linker script, depois o driver USB CDC-ACM (plugando
-o pump no `usbproto`), audio e display. Qualquer gravacao continua sendo
-etapa separada, com backup integral antes.
+primeira acao) e o linker script para gerar a primeira imagem -- ai sim
+o USB roda em hardware (teste apos backup integral, com aprovacao
+explicita de gravacao). Depois: audio e display. Qualquer gravacao
+continua sendo etapa separada, com backup integral antes.
